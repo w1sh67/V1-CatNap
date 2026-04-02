@@ -1,0 +1,1667 @@
+local Players        = game:GetService("Players")
+local TweenService   = game:GetService("TweenService")
+local UIS            = game:GetService("UserInputService")
+local Lighting       = game:GetService("Lighting")
+local lp             = Players.LocalPlayer
+
+-- ── GUI Root (CoreGui via Xeno, fallback PlayerGui) ──────────────────────────
+local root
+pcall(function() root = gethui() end)
+if not root then pcall(function() root = game:GetService("CoreGui") end) end
+if not root then root = lp:WaitForChild("PlayerGui") end
+
+-- Cleanup stale instance
+local prev = root:FindFirstChild("CatNapGui")
+if prev then prev:Destroy() end
+
+-- ── Constants ─────────────────────────────────────────────────────────────────
+local W, H      = 540, 390
+local BAR_H     = 50
+local CORNER    = 14
+local DISCORD_LINK = "https://discord.gg/noserver!!!!"
+local CUSTOM_LOGO_NAME = "catnap grey transparent.png"
+local CUSTOM_LOGO_FILE = [[c:\Users\Erdem\Downloads\RBLX script car\catnap grey transparent.png]]
+local CUSTOM_LOGO_IMAGE = nil
+
+local C = {
+    BG      = Color3.fromRGB(10,  10,  10),
+    BAR     = Color3.fromRGB(16,  16,  16),
+    CARD    = Color3.fromRGB(20,  20,  20),
+    LINE    = Color3.fromRGB(32,  32,  32),
+    ACCENT  = Color3.fromRGB(120, 120, 120),
+    ACCENT2 = Color3.fromRGB(170, 170, 170),
+    TEXT    = Color3.fromRGB(234, 234, 234),
+    SUB     = Color3.fromRGB(120, 120, 120),
+    BTN     = Color3.fromRGB(26,  26,  26),
+    BTN_H   = Color3.fromRGB(44,  44,  44),
+    RED_H   = Color3.fromRGB(52,  18,  18),
+    RED     = Color3.fromRGB(200, 72,  72),
+    TOAST   = Color3.fromRGB(12,  12,  12),
+}
+
+local TW_F = TweenInfo.new(0.22, Enum.EasingStyle.Quad,  Enum.EasingDirection.InOut)
+local TW_M = TweenInfo.new(0.38, Enum.EasingStyle.Sine,  Enum.EasingDirection.InOut)
+local TW_S = TweenInfo.new(0.48, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+
+-- ── Small helpers ─────────────────────────────────────────────────────────────
+local function addCorner(p, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r or 12)
+    c.Parent = p
+    return c
+end
+
+local function addStroke(p, col, thick)
+    local s = Instance.new("UIStroke")
+    s.Color     = col   or C.LINE
+    s.Thickness = thick or 1
+    s.Parent    = p
+    return s
+end
+
+local function addGradient(p, rotation, colors)
+    local g = Instance.new("UIGradient")
+    g.Rotation = rotation or 90
+    g.Color = colors
+    g.Parent = p
+    return g
+end
+
+local function lbl(parent, text, font, size, color, xAlign)
+    local l = Instance.new("TextLabel")
+    l.BackgroundTransparency = 1
+    l.Text           = text
+    l.Font           = font   or Enum.Font.GothamMedium
+    l.TextSize       = size   or 14
+    l.TextColor3     = color  or C.TEXT
+    l.TextXAlignment = xAlign or Enum.TextXAlignment.Left
+    l.Parent         = parent
+    return l
+end
+
+local function resolveCustomLogoImage()
+    local envs = { _G }
+    if type(getfenv) == "function" then
+        table.insert(envs, getfenv())
+    end
+    if type(getgenv) == "function" then
+        table.insert(envs, getgenv())
+    end
+
+    local candidatePaths = {
+        CUSTOM_LOGO_FILE,
+        CUSTOM_LOGO_NAME,
+        ".\\" .. CUSTOM_LOGO_NAME,
+        "./" .. CUSTOM_LOGO_NAME,
+    }
+
+    local assetLoaders = {}
+    local loaderNames = { "getcustomasset", "getsynasset", "getasset" }
+    for _, env in ipairs(envs) do
+        if type(env) == "table" then
+            for _, loaderName in ipairs(loaderNames) do
+                local loader = rawget(env, loaderName)
+                if type(loader) == "function" then
+                    table.insert(assetLoaders, loader)
+                end
+            end
+        end
+    end
+
+    for _, loader in ipairs(assetLoaders) do
+        for _, candidatePath in ipairs(candidatePaths) do
+            local ok, result = pcall(loader, candidatePath)
+            if ok and result and result ~= "" then
+                return result
+            end
+        end
+    end
+
+    return nil
+end
+
+CUSTOM_LOGO_IMAGE = resolveCustomLogoImage()
+
+local function applyCustomLogo(parent, fallbackTextLabel, size, zIndex)
+    local image = Instance.new("ImageLabel")
+    image.Name = "CustomLogo"
+    image.AnchorPoint = Vector2.new(0.5, 0.5)
+    image.Position = UDim2.fromScale(0.5, 0.5)
+    image.Size = size
+    image.BackgroundTransparency = 1
+    image.BorderSizePixel = 0
+    image.ScaleType = Enum.ScaleType.Fit
+    image.ImageColor3 = Color3.new(1, 1, 1)
+    image.ZIndex = zIndex
+    image.Visible = false
+    image.Parent = parent
+
+    if CUSTOM_LOGO_IMAGE then
+        image.Image = CUSTOM_LOGO_IMAGE
+        image.Visible = true
+        fallbackTextLabel.Text = ""
+    end
+
+    return image
+end
+
+-- ── ScreenGui ─────────────────────────────────────────────────────────────────
+local gui = Instance.new("ScreenGui")
+gui.Name             = "CatNapGui"
+gui.ResetOnSpawn     = false
+gui.ZIndexBehavior   = Enum.ZIndexBehavior.Sibling
+gui.IgnoreGuiInset   = true
+gui.Parent           = root
+
+-- ── Startup loader (logo drop-in) ───────────────────────────────────────────
+local loader = Instance.new("Frame")
+loader.Name = "Loader"
+loader.AnchorPoint = Vector2.new(0.5, 0.5)
+loader.Position = UDim2.new(0.5, 0, -0.20, 0)
+loader.Size = UDim2.fromOffset(280, 54)
+loader.BackgroundTransparency = 1
+loader.ZIndex = 60
+loader.Parent = gui
+
+local loaderCard = Instance.new("Frame")
+loaderCard.Size = UDim2.fromScale(1, 1)
+loaderCard.BackgroundColor3 = C.BAR
+loaderCard.BorderSizePixel = 0
+loaderCard.ZIndex = 60
+loaderCard.Parent = loader
+addCorner(loaderCard, 12)
+addStroke(loaderCard)
+
+local loadLogo = Instance.new("TextLabel")
+loadLogo.Size = UDim2.fromOffset(44, 44)
+loadLogo.Position = UDim2.fromOffset(5, 5)
+loadLogo.BackgroundColor3 = C.BTN
+loadLogo.Text = "C"
+loadLogo.Font = Enum.Font.GothamBlack
+loadLogo.TextSize = 26
+loadLogo.TextColor3 = C.ACCENT2
+loadLogo.BorderSizePixel = 0
+loadLogo.ZIndex = 61
+loadLogo.Parent = loaderCard
+addCorner(loadLogo, 10)
+addStroke(loadLogo, C.ACCENT, 1)
+
+local loadLogoGrad = Instance.new("UIGradient")
+loadLogoGrad.Rotation = 45
+loadLogoGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(50, 50, 50)),
+     ColorSequenceKeypoint.new(0.5, Color3.fromRGB(30, 30, 30)),
+     ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 14, 14)),
+})
+loadLogoGrad.Parent = loadLogo
+
+local loadLogoRing = Instance.new("Frame")
+loadLogoRing.AnchorPoint = Vector2.new(0.5, 0.5)
+loadLogoRing.Position = UDim2.fromScale(0.5, 0.5)
+loadLogoRing.Size = UDim2.fromOffset(34, 34)
+loadLogoRing.BackgroundTransparency = 1
+loadLogoRing.BorderSizePixel = 0
+loadLogoRing.ZIndex = 62
+loadLogoRing.Parent = loadLogo
+addCorner(loadLogoRing, 8)
+addStroke(loadLogoRing, C.ACCENT2, 2.2)
+
+local loadLogoImage = applyCustomLogo(loadLogo, loadLogo, UDim2.fromOffset(36, 36), 63)
+if CUSTOM_LOGO_IMAGE then
+    loadLogoGrad.Enabled = false
+end
+
+local loadText = lbl(loaderCard, "loading interface", Enum.Font.GothamSemibold, 16, C.TEXT, Enum.TextXAlignment.Left)
+loadText.Position = UDim2.fromOffset(56, 8)
+loadText.Size = UDim2.fromOffset(210, 20)
+loadText.ZIndex = 61
+
+local loadDots = lbl(loaderCard, "...", Enum.Font.Gotham, 14, C.SUB, Enum.TextXAlignment.Left)
+loadDots.Position = UDim2.fromOffset(56, 28)
+loadDots.Size = UDim2.fromOffset(210, 16)
+loadDots.ZIndex = 61
+
+local loaderAlive = true
+task.spawn(function()
+    local dots = { ".", "..", "..." }
+    local i = 1
+    while loaderAlive do
+        loadDots.Text = "status " .. dots[i]
+        i += 1
+        if i > #dots then
+            i = 1
+        end
+        task.wait(0.18)
+    end
+end)
+
+-- ── Main frame ────────────────────────────────────────────────────────────────
+local main = Instance.new("Frame")
+main.Name              = "Main"
+main.Size              = UDim2.fromOffset(W, H)
+main.Position          = UDim2.new(0.5, -W/2, 0.5, -H/2)
+main.BackgroundColor3  = C.BG
+main.BorderSizePixel   = 0
+main.ClipsDescendants  = true
+main.Parent            = gui
+main.Visible           = false
+
+addCorner(main, CORNER)
+local mainStroke = addStroke(main)
+
+local mainGrad = Instance.new("UIGradient")
+mainGrad.Rotation = 130
+mainGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 18, 18)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(12, 12, 12)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(8, 8, 8)),
+})
+mainGrad.Parent = main
+
+-- ── Title bar ─────────────────────────────────────────────────────────────────
+local bar = Instance.new("Frame")
+bar.Size             = UDim2.new(1, 0, 0, BAR_H)
+bar.BackgroundColor3 = C.BAR
+bar.BorderSizePixel  = 0
+bar.ZIndex           = 3
+bar.ClipsDescendants = true
+bar.Parent           = main
+
+addCorner(bar, CORNER)
+-- Extend bar downward so bottom rounded corners hide under main's clip
+bar.Size = UDim2.new(1, 0, 0, BAR_H + CORNER)
+
+local barGrad = Instance.new("UIGradient")
+barGrad.Rotation = 0
+barGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(21, 21, 21)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 14, 14)),
+})
+barGrad.Parent = bar
+
+local headLogo = Instance.new("Frame")
+headLogo.Size = UDim2.fromOffset(40, 40)
+headLogo.Position = UDim2.fromOffset(14, 5)
+headLogo.BackgroundColor3 = C.BTN
+headLogo.BorderSizePixel = 0
+headLogo.ZIndex = 5
+headLogo.Parent = bar
+addCorner(headLogo, 10)
+addStroke(headLogo, C.ACCENT)
+
+local headLogoGrad = Instance.new("UIGradient")
+headLogoGrad.Rotation = 45
+headLogoGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(52, 52, 52)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(32, 32, 32)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 16, 16)),
+})
+headLogoGrad.Parent = headLogo
+
+local headLogoRing = Instance.new("Frame")
+headLogoRing.AnchorPoint = Vector2.new(0.5, 0.5)
+headLogoRing.Position = UDim2.fromScale(0.5, 0.5)
+headLogoRing.Size = UDim2.fromOffset(38, 38)
+headLogoRing.BackgroundTransparency = 1
+headLogoRing.BorderSizePixel = 0
+headLogoRing.ZIndex = 6
+headLogoRing.Parent = headLogo
+addCorner(headLogoRing, 8)
+addStroke(headLogoRing, C.ACCENT2, 2.2)
+
+local headLogoText = lbl(headLogo, "C", Enum.Font.GothamBlack, 24, C.TEXT, Enum.TextXAlignment.Center)
+headLogoText.Size = UDim2.fromScale(1, 1)
+headLogoText.ZIndex = 6
+headLogoText.TextColor3 = C.ACCENT2
+
+local headLogoImage = applyCustomLogo(headLogo, headLogoText, UDim2.fromOffset(32, 32), 7)
+if CUSTOM_LOGO_IMAGE then
+    headLogoGrad.Enabled = false
+end
+
+-- Separator line between bar and content
+local sep = Instance.new("Frame")
+sep.Position         = UDim2.fromOffset(0, BAR_H)
+sep.Size             = UDim2.new(1, 0, 0, 1)
+sep.BackgroundColor3 = C.LINE
+sep.BorderSizePixel  = 0
+sep.ZIndex           = 2
+sep.Parent           = main
+
+-- "CatNap" title (top-left)
+local titleLbl = lbl(bar, "CatNap", Enum.Font.GothamBlack, 22, C.TEXT, Enum.TextXAlignment.Left)
+titleLbl.Position = UDim2.fromOffset(62, 4)
+titleLbl.Size     = UDim2.fromOffset(220, 24)
+titleLbl.ZIndex   = 5
+
+local titleSub = lbl(bar, "modern control panel", Enum.Font.Gotham, 12, C.SUB, Enum.TextXAlignment.Left)
+titleSub.Position = UDim2.fromOffset(63, 25)
+titleSub.Size = UDim2.fromOffset(220, 18)
+titleSub.ZIndex = 5
+
+local fullHeaderState = {
+    title = "CatNap",
+    titlePos = UDim2.fromOffset(62, 4),
+    titleSize = UDim2.fromOffset(220, 24),
+}
+
+local minimizedHeaderState = {
+    title = "CP",
+    titlePos = UDim2.fromOffset(62, 11),
+    titleSize = UDim2.fromOffset(44, 20),
+}
+
+local function setHeaderCompactState(isCompact)
+    local state = isCompact and minimizedHeaderState or fullHeaderState
+    titleLbl.Text = state.title
+    titleLbl.Position = state.titlePos
+    titleLbl.Size = state.titleSize
+    titleSub.Visible = not isCompact
+end
+
+-- ── Header buttons (top-right) ────────────────────────────────────────────────
+local btnRow = Instance.new("Frame")
+btnRow.AnchorPoint          = Vector2.new(1, 0.5)
+btnRow.Position             = UDim2.new(1, -14, 0.5, 0)
+btnRow.Size                 = UDim2.fromOffset(78, 32)
+btnRow.BackgroundTransparency = 1
+btnRow.ZIndex               = 4
+btnRow.Parent               = bar
+
+local function makeBtn(icon, xOff, hoverBG, iconColor)
+    local b = Instance.new("TextButton")
+    b.Position        = UDim2.fromOffset(xOff, 0)
+    b.Size            = UDim2.fromOffset(32, 32)
+    b.BackgroundColor3 = C.BTN
+    b.Text            = icon
+    b.Font            = Enum.Font.GothamBold
+    b.TextSize        = 18
+    b.TextColor3      = iconColor or C.TEXT
+    b.BorderSizePixel = 0
+    b.AutoButtonColor = false
+    b.ZIndex          = 6
+    b.Parent          = btnRow
+    addCorner(b, 8)
+
+    b.MouseEnter:Connect(function()
+        TweenService:Create(b, TW_F, { BackgroundColor3 = hoverBG or C.BTN_H }):Play()
+    end)
+    b.MouseLeave:Connect(function()
+        TweenService:Create(b, TW_F, { BackgroundColor3 = C.BTN }):Play()
+    end)
+
+    return b
+end
+
+local minBtn   = makeBtn("-",   0, C.BTN_H, C.SUB)
+local closeBtn = makeBtn("X",  40, C.RED_H, C.RED)
+
+-- ── Content area ──────────────────────────────────────────────────────────────
+local content = Instance.new("Frame")
+content.Position            = UDim2.fromOffset(0, BAR_H + 1)
+content.Size                = UDim2.new(1, 0, 1, -(BAR_H + 1))
+content.BackgroundTransparency = 1
+content.ZIndex              = 2
+content.Parent              = main
+
+-- Left sidebar with categories
+local sidebar = Instance.new("Frame")
+sidebar.Position = UDim2.fromOffset(10, 10)
+sidebar.Size = UDim2.fromOffset(178, H - BAR_H - 22)
+sidebar.BackgroundColor3 = C.CARD
+sidebar.BorderSizePixel = 0
+sidebar.ZIndex = 3
+sidebar.Parent = content
+addCorner(sidebar, 10)
+addStroke(sidebar)
+addGradient(sidebar, 180, ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 24, 24)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 16, 16)),
+}))
+
+local catTitle = lbl(sidebar, "◆ Control Center", Enum.Font.GothamSemibold, 13, C.SUB, Enum.TextXAlignment.Left)
+catTitle.Position = UDim2.fromOffset(12, 10)
+catTitle.Size = UDim2.fromOffset(140, 18)
+catTitle.ZIndex = 4
+
+local infoBtn = Instance.new("TextButton")
+infoBtn.Position = UDim2.fromOffset(10, 34)
+infoBtn.Size = UDim2.fromOffset(158, 30)
+infoBtn.BackgroundColor3 = C.BTN
+infoBtn.BorderSizePixel = 0
+infoBtn.AutoButtonColor = false
+infoBtn.Text = ""
+infoBtn.ZIndex = 4
+infoBtn.Parent = sidebar
+addCorner(infoBtn, 8)
+addStroke(infoBtn)
+
+local infoArrow = lbl(infoBtn, "▸", Enum.Font.GothamBold, 14, C.SUB, Enum.TextXAlignment.Left)
+infoArrow.Position = UDim2.fromOffset(8, 0)
+infoArrow.Size = UDim2.fromOffset(14, 30)
+infoArrow.ZIndex = 5
+
+local infoTxt = lbl(infoBtn, "◎ Infos", Enum.Font.GothamSemibold, 14, C.TEXT, Enum.TextXAlignment.Left)
+infoTxt.Position = UDim2.fromOffset(24, 0)
+infoTxt.Size = UDim2.fromOffset(80, 30)
+infoTxt.ZIndex = 5
+
+local gameBtn = Instance.new("TextButton")
+gameBtn.Position = UDim2.fromOffset(10, 68)
+gameBtn.Size = UDim2.fromOffset(158, 30)
+gameBtn.BackgroundColor3 = C.BTN
+gameBtn.BorderSizePixel = 0
+gameBtn.AutoButtonColor = false
+gameBtn.Text = ""
+gameBtn.ZIndex = 4
+gameBtn.Parent = sidebar
+addCorner(gameBtn, 8)
+addStroke(gameBtn)
+
+local gameArrow = lbl(gameBtn, "▸", Enum.Font.GothamBold, 14, C.SUB, Enum.TextXAlignment.Left)
+gameArrow.Position = UDim2.fromOffset(8, 0)
+gameArrow.Size = UDim2.fromOffset(14, 30)
+gameArrow.ZIndex = 5
+
+local gameTxt = lbl(gameBtn, "◈ Game", Enum.Font.GothamSemibold, 14, C.TEXT, Enum.TextXAlignment.Left)
+gameTxt.Position = UDim2.fromOffset(24, 0)
+gameTxt.Size = UDim2.fromOffset(80, 30)
+gameTxt.ZIndex = 5
+
+local infoPanel = Instance.new("Frame")
+infoPanel.Position = UDim2.fromOffset(10, 102)
+infoPanel.Size = UDim2.fromOffset(158, 0)
+infoPanel.BackgroundColor3 = C.BTN
+infoPanel.BorderSizePixel = 0
+infoPanel.ClipsDescendants = true
+infoPanel.ZIndex = 4
+infoPanel.Parent = sidebar
+addCorner(infoPanel, 8)
+addStroke(infoPanel)
+addGradient(infoPanel, 180, ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 28, 28)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 20, 20)),
+}))
+
+local pPad = Instance.new("UIPadding")
+pPad.PaddingLeft = UDim.new(0, 8)
+pPad.PaddingRight = UDim.new(0, 8)
+pPad.PaddingTop = UDim.new(0, 8)
+pPad.PaddingBottom = UDim.new(0, 8)
+pPad.Parent = infoPanel
+
+local pLayout = Instance.new("UIListLayout")
+pLayout.FillDirection = Enum.FillDirection.Vertical
+pLayout.Padding = UDim.new(0, 6)
+pLayout.SortOrder = Enum.SortOrder.LayoutOrder
+pLayout.Parent = infoPanel
+
+local channelsBtn = Instance.new("TextButton")
+channelsBtn.Size = UDim2.new(1, 0, 0, 24)
+channelsBtn.BackgroundColor3 = C.BAR
+channelsBtn.BorderSizePixel = 0
+channelsBtn.AutoButtonColor = false
+channelsBtn.Text = ""
+channelsBtn.ZIndex = 5
+channelsBtn.Parent = infoPanel
+addCorner(channelsBtn, 6)
+
+local channelsArrow = lbl(channelsBtn, "▸", Enum.Font.GothamBold, 13, C.SUB, Enum.TextXAlignment.Left)
+channelsArrow.Position = UDim2.fromOffset(8, 0)
+channelsArrow.Size = UDim2.fromOffset(14, 24)
+channelsArrow.ZIndex = 6
+
+local channelsTxt = lbl(channelsBtn, "✦ Kanäle", Enum.Font.GothamSemibold, 12, C.TEXT, Enum.TextXAlignment.Left)
+channelsTxt.Position = UDim2.fromOffset(24, 0)
+channelsTxt.Size = UDim2.new(1, -24, 1, 0)
+channelsTxt.ZIndex = 6
+
+local channelsPanel = Instance.new("Frame")
+channelsPanel.Size = UDim2.new(1, 0, 0, 0)
+channelsPanel.BackgroundColor3 = C.BTN
+channelsPanel.BorderSizePixel = 0
+channelsPanel.ClipsDescendants = true
+channelsPanel.ZIndex = 5
+channelsPanel.Parent = infoPanel
+addCorner(channelsPanel, 6)
+
+local cPad = Instance.new("UIPadding")
+cPad.PaddingLeft = UDim.new(0, 8)
+cPad.PaddingRight = UDim.new(0, 8)
+cPad.PaddingTop = UDim.new(0, 6)
+cPad.PaddingBottom = UDim.new(0, 6)
+cPad.Parent = channelsPanel
+
+local cLayout = Instance.new("UIListLayout")
+cLayout.FillDirection = Enum.FillDirection.Vertical
+cLayout.Padding = UDim.new(0, 6)
+cLayout.SortOrder = Enum.SortOrder.LayoutOrder
+cLayout.Parent = channelsPanel
+
+local discordChannelBtn = Instance.new("TextButton")
+discordChannelBtn.Size = UDim2.new(1, 0, 0, 24)
+discordChannelBtn.BackgroundColor3 = C.BAR
+discordChannelBtn.BorderSizePixel = 0
+discordChannelBtn.AutoButtonColor = false
+discordChannelBtn.Text = "  ✦ Discord"
+discordChannelBtn.Font = Enum.Font.GothamSemibold
+discordChannelBtn.TextSize = 12
+discordChannelBtn.TextColor3 = C.TEXT
+discordChannelBtn.ZIndex = 6
+discordChannelBtn.Parent = channelsPanel
+addCorner(discordChannelBtn, 6)
+
+local devTitle = lbl(infoPanel, "developer", Enum.Font.GothamBold, 12, C.TEXT, Enum.TextXAlignment.Left)
+devTitle.Size = UDim2.new(1, 0, 0, 16)
+devTitle.ZIndex = 5
+
+local devName = lbl(infoPanel, "d4rdxx", Enum.Font.Gotham, 12, C.SUB, Enum.TextXAlignment.Left)
+devName.Size = UDim2.new(1, 0, 0, 16)
+devName.ZIndex = 5
+
+local testedDesc = lbl(infoPanel, "Alles wurde getestet. Bitte sagen Sie wenn es Bugs gibt!", Enum.Font.Gotham, 11, C.SUB, Enum.TextXAlignment.Left)
+testedDesc.Size = UDim2.new(1, 0, 0, 34)
+testedDesc.TextWrapped = true
+testedDesc.TextYAlignment = Enum.TextYAlignment.Top
+testedDesc.ZIndex = 5
+
+local gamePanel = Instance.new("Frame")
+gamePanel.Position = UDim2.fromOffset(10, 102)
+gamePanel.Size = UDim2.fromOffset(158, 0)
+gamePanel.BackgroundColor3 = C.BTN
+gamePanel.BorderSizePixel = 0
+gamePanel.ClipsDescendants = true
+gamePanel.ZIndex = 4
+gamePanel.Parent = sidebar
+addCorner(gamePanel, 8)
+addStroke(gamePanel)
+addGradient(gamePanel, 180, ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 28, 28)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 20, 20)),
+}))
+
+local gPad = Instance.new("UIPadding")
+gPad.PaddingLeft = UDim.new(0, 8)
+gPad.PaddingRight = UDim.new(0, 8)
+gPad.PaddingTop = UDim.new(0, 8)
+gPad.PaddingBottom = UDim.new(0, 8)
+gPad.Parent = gamePanel
+
+local gLayout = Instance.new("UIListLayout")
+gLayout.FillDirection = Enum.FillDirection.Vertical
+gLayout.Padding = UDim.new(0, 6)
+gLayout.SortOrder = Enum.SortOrder.LayoutOrder
+gLayout.Parent = gamePanel
+
+local skyBtn = Instance.new("TextButton")
+skyBtn.Size = UDim2.new(1, 0, 0, 24)
+skyBtn.BackgroundColor3 = C.BAR
+skyBtn.BorderSizePixel = 0
+skyBtn.AutoButtonColor = false
+skyBtn.Text = "  ☼ Sky"
+skyBtn.Font = Enum.Font.GothamSemibold
+skyBtn.TextSize = 12
+skyBtn.TextColor3 = C.TEXT
+skyBtn.ZIndex = 5
+skyBtn.Parent = gamePanel
+addCorner(skyBtn, 6)
+
+local sniperBtn = Instance.new("TextButton")
+sniperBtn.Size = UDim2.new(1, 0, 0, 24)
+sniperBtn.BackgroundColor3 = C.BAR
+sniperBtn.BorderSizePixel = 0
+sniperBtn.AutoButtonColor = false
+sniperBtn.Text = "  ◉ Sniper"
+sniperBtn.Font = Enum.Font.GothamSemibold
+sniperBtn.TextSize = 12
+sniperBtn.TextColor3 = C.TEXT
+sniperBtn.ZIndex = 5
+sniperBtn.Parent = gamePanel
+addCorner(sniperBtn, 6)
+
+local weaponBtn = Instance.new("TextButton")
+weaponBtn.Size = UDim2.new(1, 0, 0, 24)
+weaponBtn.BackgroundColor3 = C.BAR
+weaponBtn.BorderSizePixel = 0
+weaponBtn.AutoButtonColor = false
+weaponBtn.Text = "  ✹ Weapon"
+weaponBtn.Font = Enum.Font.GothamSemibold
+weaponBtn.TextSize = 12
+weaponBtn.TextColor3 = C.TEXT
+weaponBtn.ZIndex = 5
+weaponBtn.Parent = gamePanel
+addCorner(weaponBtn, 6)
+
+local panelOpen = false
+local channelsOpen = false
+local gameOpen = false
+local sniperActive = false
+local weaponActive = false
+local channelsHeight = 36
+local panelHeight = 160
+local gamePanelHeight = 92
+
+-- Right workspace panel for selected category/channel content.
+local workspacePanel = Instance.new("Frame")
+workspacePanel.Position = UDim2.fromOffset(198, 10)
+workspacePanel.Size = UDim2.new(1, -208, 1, -20)
+workspacePanel.BackgroundColor3 = C.CARD
+workspacePanel.BorderSizePixel = 0
+workspacePanel.ZIndex = 3
+workspacePanel.Parent = content
+addCorner(workspacePanel, 10)
+addStroke(workspacePanel)
+addGradient(workspacePanel, 180, ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(23, 23, 23)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(15, 15, 15)),
+}))
+
+local wsTitle = lbl(workspacePanel, "Infos", Enum.Font.GothamBold, 16, C.TEXT, Enum.TextXAlignment.Left)
+wsTitle.Position = UDim2.fromOffset(14, 12)
+wsTitle.Size = UDim2.fromOffset(260, 20)
+wsTitle.ZIndex = 4
+
+local wsSub = lbl(workspacePanel, "Wähle links einen Kanal", Enum.Font.Gotham, 12, C.SUB, Enum.TextXAlignment.Left)
+wsSub.Position = UDim2.fromOffset(14, 32)
+wsSub.Size = UDim2.fromOffset(280, 18)
+wsSub.ZIndex = 4
+
+local discordView = Instance.new("Frame")
+discordView.Position = UDim2.fromOffset(14, 62)
+discordView.Size = UDim2.new(1, -28, 0, 128)
+discordView.BackgroundColor3 = C.BTN
+discordView.BorderSizePixel = 0
+discordView.Visible = false
+discordView.ZIndex = 4
+discordView.Parent = workspacePanel
+addCorner(discordView, 8)
+addStroke(discordView)
+
+local dTitle = lbl(discordView, "✉ Discord", Enum.Font.GothamBold, 14, C.TEXT, Enum.TextXAlignment.Left)
+dTitle.Position = UDim2.fromOffset(10, 8)
+dTitle.Size = UDim2.fromOffset(200, 20)
+dTitle.ZIndex = 5
+
+local dInfo = lbl(discordView, "Info: Server link von CatNap", Enum.Font.Gotham, 12, C.SUB, Enum.TextXAlignment.Left)
+dInfo.Position = UDim2.fromOffset(10, 28)
+dInfo.Size = UDim2.fromOffset(260, 18)
+dInfo.ZIndex = 5
+
+local discordCopyBtn = Instance.new("TextButton")
+discordCopyBtn.Position = UDim2.fromOffset(10, 54)
+discordCopyBtn.Size = UDim2.fromOffset(128, 28)
+discordCopyBtn.BackgroundColor3 = C.BAR
+discordCopyBtn.BorderSizePixel = 0
+discordCopyBtn.AutoButtonColor = false
+discordCopyBtn.Text = "Copy Discord"
+discordCopyBtn.Font = Enum.Font.GothamSemibold
+discordCopyBtn.TextSize = 12
+discordCopyBtn.TextColor3 = C.TEXT
+discordCopyBtn.ZIndex = 5
+discordCopyBtn.Parent = discordView
+addCorner(discordCopyBtn, 6)
+
+local skyView = Instance.new("Frame")
+skyView.Position = UDim2.fromOffset(14, 62)
+skyView.Size = UDim2.new(1, -28, 0, 160)
+skyView.BackgroundColor3 = C.BTN
+skyView.BorderSizePixel = 0
+skyView.Visible = false
+skyView.ZIndex = 4
+skyView.Parent = workspacePanel
+addCorner(skyView, 8)
+addStroke(skyView)
+
+local skyTitle = lbl(skyView, "☼ Sky", Enum.Font.GothamBold, 14, C.TEXT, Enum.TextXAlignment.Left)
+skyTitle.Position = UDim2.fromOffset(10, 8)
+skyTitle.Size = UDim2.fromOffset(200, 20)
+skyTitle.ZIndex = 5
+
+local skyInfo = lbl(skyView, "EH Visual Tools", Enum.Font.Gotham, 12, C.SUB, Enum.TextXAlignment.Left)
+skyInfo.Position = UDim2.fromOffset(10, 28)
+skyInfo.Size = UDim2.fromOffset(260, 18)
+skyInfo.ZIndex = 5
+
+local removeAtmBtn = Instance.new("TextButton")
+removeAtmBtn.Position = UDim2.fromOffset(10, 56)
+removeAtmBtn.Size = UDim2.fromOffset(190, 28)
+removeAtmBtn.BackgroundColor3 = C.BAR
+removeAtmBtn.BorderSizePixel = 0
+removeAtmBtn.AutoButtonColor = false
+removeAtmBtn.Text = "Remove Atmosphere"
+removeAtmBtn.Font = Enum.Font.GothamSemibold
+removeAtmBtn.TextSize = 12
+removeAtmBtn.TextColor3 = C.TEXT
+removeAtmBtn.ZIndex = 5
+removeAtmBtn.Parent = skyView
+addCorner(removeAtmBtn, 6)
+
+local removeSkyBtn = Instance.new("TextButton")
+removeSkyBtn.Position = UDim2.fromOffset(10, 90)
+removeSkyBtn.Size = UDim2.fromOffset(150, 28)
+removeSkyBtn.BackgroundColor3 = C.BAR
+removeSkyBtn.BorderSizePixel = 0
+removeSkyBtn.AutoButtonColor = false
+removeSkyBtn.Text = "Sky Remove"
+removeSkyBtn.Font = Enum.Font.GothamSemibold
+removeSkyBtn.TextSize = 12
+removeSkyBtn.TextColor3 = C.TEXT
+removeSkyBtn.ZIndex = 5
+removeSkyBtn.Parent = skyView
+addCorner(removeSkyBtn, 6)
+
+local sniperView = Instance.new("Frame")
+sniperView.Position = UDim2.fromOffset(14, 62)
+sniperView.Size = UDim2.new(1, -28, 0, 160)
+sniperView.BackgroundColor3 = C.BTN
+sniperView.BorderSizePixel = 0
+sniperView.Visible = false
+sniperView.ZIndex = 4
+sniperView.Parent = workspacePanel
+addCorner(sniperView, 8)
+addStroke(sniperView)
+
+local sniperTitle = lbl(sniperView, "◉ Sniper", Enum.Font.GothamBold, 14, C.TEXT, Enum.TextXAlignment.Left)
+sniperTitle.Position = UDim2.fromOffset(10, 8)
+sniperTitle.Size = UDim2.fromOffset(200, 20)
+sniperTitle.ZIndex = 5
+
+local sniperInfo = lbl(sniperView, "Sniper Optimierungen", Enum.Font.Gotham, 12, C.SUB, Enum.TextXAlignment.Left)
+sniperInfo.Position = UDim2.fromOffset(10, 28)
+sniperInfo.Size = UDim2.fromOffset(260, 18)
+sniperInfo.ZIndex = 5
+
+local sniperOptBtn = Instance.new("TextButton")
+sniperOptBtn.Position = UDim2.fromOffset(10, 56)
+sniperOptBtn.Size = UDim2.fromOffset(190, 28)
+sniperOptBtn.BackgroundColor3 = C.BAR
+sniperOptBtn.BorderSizePixel = 0
+sniperOptBtn.AutoButtonColor = false
+sniperOptBtn.Text = "from 0,14 to 0,5"
+sniperOptBtn.Font = Enum.Font.GothamSemibold
+sniperOptBtn.TextSize = 12
+sniperOptBtn.TextColor3 = C.TEXT
+sniperOptBtn.ZIndex = 5
+sniperOptBtn.Parent = sniperView
+addCorner(sniperOptBtn, 6)
+
+local ogSniperBtn = Instance.new("TextButton")
+ogSniperBtn.Position = UDim2.fromOffset(10, 90)
+ogSniperBtn.Size = UDim2.fromOffset(150, 28)
+ogSniperBtn.BackgroundColor3 = C.BAR
+ogSniperBtn.BorderSizePixel = 0
+ogSniperBtn.AutoButtonColor = false
+ogSniperBtn.Text = "og sniper"
+ogSniperBtn.Font = Enum.Font.GothamSemibold
+ogSniperBtn.TextSize = 12
+ogSniperBtn.TextColor3 = C.TEXT
+ogSniperBtn.ZIndex = 5
+ogSniperBtn.Parent = sniperView
+addCorner(ogSniperBtn, 6)
+
+local weaponView = Instance.new("Frame")
+weaponView.Position = UDim2.fromOffset(14, 62)
+weaponView.Size = UDim2.new(1, -28, 0, 240)
+weaponView.BackgroundColor3 = C.BTN
+weaponView.BorderSizePixel = 0
+weaponView.Visible = false
+weaponView.ZIndex = 4
+weaponView.Parent = workspacePanel
+addCorner(weaponView, 8)
+addStroke(weaponView)
+
+local weaponTitle = lbl(weaponView, "✹ Weapon Farbe", Enum.Font.GothamBold, 14, C.TEXT, Enum.TextXAlignment.Left)
+weaponTitle.Position = UDim2.fromOffset(10, 8)
+weaponTitle.Size = UDim2.fromOffset(200, 20)
+weaponTitle.ZIndex = 5
+
+local weaponInfo = lbl(weaponView, "Wähle eine Farbe für deine Waffen", Enum.Font.Gotham, 12, C.SUB, Enum.TextXAlignment.Left)
+weaponInfo.Position = UDim2.fromOffset(10, 28)
+weaponInfo.Size = UDim2.fromOffset(260, 18)
+weaponInfo.ZIndex = 5
+
+local weaponStatus = lbl(weaponView, "Nur lokal sichtbar · Auswahl: Keine", Enum.Font.Gotham, 11, C.ACCENT2, Enum.TextXAlignment.Left)
+weaponStatus.Position = UDim2.fromOffset(10, 46)
+weaponStatus.Size = UDim2.fromOffset(280, 16)
+weaponStatus.ZIndex = 5
+
+local colorOptions = {
+    { name = "Rot", rgb = Color3.fromRGB(255, 64, 64) },
+    { name = "Eisblau", rgb = Color3.fromRGB(92, 214, 255) },
+    { name = "Smaragd", rgb = Color3.fromRGB(24, 220, 134) },
+    { name = "Gold", rgb = Color3.fromRGB(255, 214, 92) },
+    { name = "Galaxy", rgb = Color3.fromRGB(110, 74, 255) },
+    { name = "Pink", rgb = Color3.fromRGB(255, 84, 214) },
+    { name = "Cyan", rgb = Color3.fromRGB(0, 255, 255) },
+    { name = "Orange", rgb = Color3.fromRGB(255, 145, 52) },
+    { name = "Silber", rgb = Color3.fromRGB(210, 214, 224) },
+    { name = "Shadow", rgb = Color3.fromRGB(72, 78, 94) },
+}
+
+local WEAPON_KEYWORDS = {
+    "g36", "glock", "ak", "m4", "scar", "sniper", "rifle", "pistol",
+    "shotgun", "smg", "mp5", "gun", "weapon", "revolver", "carbine"
+}
+
+local WEAPON_PART_NAMES = {
+    handle = true,
+    mag = true,
+    magazine = true,
+    barrel = true,
+    bolt = true,
+    receiver = true,
+    stock = true,
+    sight = true,
+    scope = true,
+    muzzle = true,
+}
+
+local WEAPON_ROOT_NAMES = {
+    viewmodel = true,
+    gunmodel = true,
+    weaponmodel = true,
+    firstperson = true,
+    fpmodel = true,
+    firearm = true,
+}
+
+local BODY_PART_NAMES = {
+    head = true,
+    torso = true,
+    uppertorso = true,
+    lowertorso = true,
+    humanoidrootpart = true,
+    leftarm = true,
+    rightarm = true,
+    leftleg = true,
+    rightleg = true,
+    lefthand = true,
+    righthand = true,
+    leftfoot = true,
+    rightfoot = true,
+}
+
+local tintToolParts
+local tintToolsInContainer
+local hasWeaponKeyword
+local shouldTintWeaponPart
+local isWeaponVisualRoot
+local applyLocalWeaponColor
+local refreshSelectedWeaponColor
+local updateColorButtonStates
+
+local activeWeaponColorName = nil
+local activeWeaponColor = nil
+
+local function brightenColor(color, amount)
+    return Color3.new(
+        math.min(1, color.R + amount),
+        math.min(1, color.G + amount),
+        math.min(1, color.B + amount)
+    )
+end
+
+local colorButtons = {}
+for i, color in ipairs(colorOptions) do
+    local row = math.floor((i - 1) / 5)
+    local col = (i - 1) % 5
+    local colorBtn = Instance.new("TextButton")
+    colorBtn.Position = UDim2.fromOffset(10 + col * 55, 74 + row * 38)
+    colorBtn.Size = UDim2.fromOffset(50, 28)
+    colorBtn.BackgroundColor3 = color.rgb
+    colorBtn.BorderSizePixel = 0
+    colorBtn.AutoButtonColor = false
+    colorBtn.Text = color.name
+    colorBtn.Font = Enum.Font.GothamSemibold
+    colorBtn.TextSize = 9
+    colorBtn.TextColor3 = C.TEXT
+    colorBtn.ZIndex = 5
+    colorBtn.Parent = weaponView
+    addCorner(colorBtn, 6)
+    local colorStroke = addStroke(colorBtn, C.LINE, 1)
+    table.insert(colorButtons, {btn = colorBtn, color = color.rgb, stroke = colorStroke, name = color.name})
+    
+    colorBtn.MouseEnter:Connect(function()
+        TweenService:Create(colorBtn, TW_F, { BackgroundColor3 = brightenColor(color.rgb, 0.16) }):Play()
+    end)
+    
+    colorBtn.MouseLeave:Connect(function()
+        TweenService:Create(colorBtn, TW_F, { BackgroundColor3 = color.rgb }):Play()
+    end)
+    
+    colorBtn.MouseButton1Click:Connect(function()
+        activeWeaponColorName = color.name
+        activeWeaponColor = color.rgb
+        weaponStatus.Text = "Nur lokal sichtbar · Auswahl: " .. color.name
+        updateColorButtonStates(color.name)
+
+        if applyLocalWeaponColor(color.rgb) > 0 then
+            showToast("  Waffenfarbe lokal auf " .. color.name .. " gesetzt")
+        else
+            showToast("  " .. color.name .. " gewählt - warte auf Waffe/ViewModel")
+        end
+    end)
+end
+
+-- ── Profile card (bottom-left of content) ────────────────────────────────────
+local prof = Instance.new("Frame")
+prof.AnchorPoint      = Vector2.new(1, 0)
+prof.Position         = UDim2.new(1, -98, 0, 8)
+prof.Size             = UDim2.fromOffset(126, 34)
+prof.BackgroundColor3 = C.CARD
+prof.BorderSizePixel  = 0
+prof.ZIndex           = 6
+prof.Parent           = bar
+
+addCorner(prof, 10)
+addStroke(prof)
+
+-- Avatar
+local ava = Instance.new("ImageLabel")
+ava.Position         = UDim2.fromOffset(5, 5)
+ava.Size             = UDim2.fromOffset(24, 24)
+ava.BackgroundColor3 = C.BTN
+ava.BorderSizePixel  = 0
+ava.ZIndex           = 7
+ava.Parent           = prof
+
+addCorner(ava, 9)
+pcall(function()
+    ava.Image = Players:GetUserThumbnailAsync(
+        lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100
+    )
+end)
+
+-- Gradient helper for stronger anonymized fade.
+local function applyFade(target)
+    local g = Instance.new("UIGradient")
+    g.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0,    0),
+        NumberSequenceKeypoint.new(0.45, 0),
+        NumberSequenceKeypoint.new(0.72, 0.85),
+        NumberSequenceKeypoint.new(1,    1),
+    })
+    g.Parent = target
+end
+
+-- Player display name (faded)
+local nameL = lbl(prof, lp.DisplayName, Enum.Font.GothamBold, 14, C.TEXT)
+nameL.TextSize = 11
+nameL.Position = UDim2.fromOffset(33, 4)
+nameL.Size     = UDim2.fromOffset(88, 12)
+nameL.ZIndex   = 8
+applyFade(nameL)
+
+-- PID line (stable per player, executor-tagged)
+local pidNum = 10000 + (math.abs(lp.UserId) % 55535)
+local pidStr = string.format("Xeno  ·  PID %d", pidNum)
+
+local pidL = lbl(prof, pidStr, Enum.Font.Gotham, 11, C.SUB)
+pidL.TextSize = 9
+pidL.Position = UDim2.fromOffset(33, 16)
+pidL.Size     = UDim2.fromOffset(88, 12)
+pidL.ZIndex   = 8
+applyFade(pidL)
+
+-- ── Toast notification (bottom-right, shown on close) ─────────────────────────
+local toast = Instance.new("Frame")
+toast.AnchorPoint      = Vector2.new(1, 1)
+toast.Position         = UDim2.new(1, -18, 1, 80)   -- starts below screen
+toast.Size             = UDim2.fromOffset(228, 42)
+toast.BackgroundColor3 = C.TOAST
+toast.BorderSizePixel  = 0
+toast.ZIndex           = 30
+toast.Parent           = gui
+
+addCorner(toast, 10)
+addStroke(toast)
+
+local toastL = lbl(toast, "  ⌨  Right Shift to open", Enum.Font.GothamMedium, 13,
+                   Color3.fromRGB(190, 190, 190), Enum.TextXAlignment.Left)
+toastL.Size   = UDim2.new(1, 0, 1, 0)
+toastL.ZIndex = 31
+toastL.Text = "  [RIGHT SHIFT] to open"
+
+-- Toast dot indicator (left edge accent)
+local dot = Instance.new("Frame")
+dot.Position         = UDim2.fromOffset(0, 10)
+dot.Size             = UDim2.fromOffset(3, 22)
+dot.BackgroundColor3 = Color3.fromRGB(90, 90, 90)
+dot.BorderSizePixel  = 0
+dot.ZIndex           = 32
+dot.Parent           = toast
+
+addCorner(dot, 2)
+
+local toastActive = false
+local toastThread  = nil
+
+local function showToast(msg)
+    toastActive = true
+    if toastThread then task.cancel(toastThread) end
+    
+    toastL.Text = msg or "  [RIGHT SHIFT] to open"
+    toastL.TextTransparency = 0
+    toast.Position = UDim2.new(1, -18, 1, 80)
+
+    TweenService:Create(toast, TW_S, {
+        Position = UDim2.new(1, -18, 1, -18),
+    }):Play()
+
+    toastThread = task.delay(3, function()
+        TweenService:Create(toast, TW_S, {
+            Position = UDim2.new(1, -18, 1, 80),
+        }):Play()
+        TweenService:Create(toastL, TW_S, { TextTransparency = 1 }):Play()
+        task.wait(0.42)
+        toastActive = false
+    end)
+end
+
+local function hideToast()
+    if toastThread then task.cancel(toastThread) toastThread = nil end
+    toastActive = false
+    toast.Position = UDim2.new(1, -18, 1, 80)
+    toastL.TextTransparency = 1
+    toastL.Text = "  [RIGHT SHIFT] to open"
+end
+
+local function setWorkspaceView(titleText, subText, targetView)
+    wsTitle.Text = titleText or "Infos"
+    wsSub.Text = subText or "Wähle links einen Bereich"
+    discordView.Visible = targetView == discordView
+    skyView.Visible = targetView == skyView
+    sniperView.Visible = targetView == sniperView
+    weaponView.Visible = targetView == weaponView
+end
+
+hasWeaponKeyword = function(name)
+    local lowerName = string.lower(name or "")
+    for _, keyword in ipairs(WEAPON_KEYWORDS) do
+        if string.find(lowerName, keyword, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+isWeaponVisualRoot = function(instance)
+    if not instance then
+        return false
+    end
+
+    if instance:IsA("Tool") then
+        return true
+    end
+
+    if instance:IsA("Model") or instance:IsA("Folder") then
+        local lowerName = string.lower(instance.Name)
+        return WEAPON_ROOT_NAMES[lowerName] or hasWeaponKeyword(lowerName)
+    end
+
+    return false
+end
+
+shouldTintWeaponPart = function(part)
+    if not part or not part:IsA("BasePart") then
+        return false
+    end
+
+    if BODY_PART_NAMES[string.lower(part.Name)] then
+        return false
+    end
+
+    if WEAPON_PART_NAMES[string.lower(part.Name)] then
+        return true
+    end
+
+    local current = part
+    while current do
+        if current:IsA("Tool") then
+            return true
+        end
+
+        if (current:IsA("Model") or current:IsA("Folder")) then
+            local lowerName = string.lower(current.Name)
+            if WEAPON_ROOT_NAMES[lowerName] or hasWeaponKeyword(lowerName) then
+                return true
+            end
+        end
+
+        if current == workspace.CurrentCamera then
+            return WEAPON_PART_NAMES[string.lower(part.Name)] or hasWeaponKeyword(part.Name)
+        end
+
+        current = current.Parent
+    end
+
+    return hasWeaponKeyword(part.Name)
+end
+
+tintToolParts = function(container, tintColor)
+    if not container then
+        return 0
+    end
+
+    local tintedParts = 0
+    for _, descendant in ipairs(container:GetDescendants()) do
+        if shouldTintWeaponPart(descendant) then
+            descendant.Color = tintColor
+            tintedParts += 1
+        end
+    end
+    return tintedParts
+end
+
+tintToolsInContainer = function(container, tintColor, visitedRoots)
+    if not container then
+        return 0
+    end
+
+    local tintedParts = 0
+    for _, descendant in ipairs(container:GetDescendants()) do
+        if isWeaponVisualRoot(descendant) and not visitedRoots[descendant] then
+            visitedRoots[descendant] = true
+            tintedParts += tintToolParts(descendant, tintColor)
+        elseif descendant:IsA("BasePart") and shouldTintWeaponPart(descendant) then
+            descendant.Color = tintColor
+            tintedParts += 1
+        end
+    end
+
+    return tintedParts
+end
+
+applyLocalWeaponColor = function(tintColor)
+    if not tintColor then
+        return 0
+    end
+
+    local visitedRoots = {}
+    local tintedParts = 0
+    tintedParts += tintToolsInContainer(lp.Character, tintColor, visitedRoots)
+    tintedParts += tintToolsInContainer(lp:FindFirstChild("Backpack"), tintColor, visitedRoots)
+    tintedParts += tintToolsInContainer(workspace.CurrentCamera, tintColor, visitedRoots)
+    return tintedParts
+end
+
+refreshSelectedWeaponColor = function()
+    if not activeWeaponColor then
+        return
+    end
+
+    task.defer(function()
+        task.wait(0.05)
+        applyLocalWeaponColor(activeWeaponColor)
+    end)
+end
+
+updateColorButtonStates = function(selectedName)
+    for _, entry in ipairs(colorButtons) do
+        local isSelected = entry.name == selectedName
+        entry.stroke.Color = isSelected and Color3.fromRGB(245, 245, 245) or C.LINE
+        entry.stroke.Thickness = isSelected and 2.2 or 1
+        entry.btn.TextColor3 = isSelected and C.BG or C.TEXT
+        if not isSelected then
+            entry.btn.BackgroundColor3 = entry.color
+        end
+    end
+end
+
+local function hookVisualContainer(container)
+    if not container then
+        return
+    end
+
+    container.DescendantAdded:Connect(function()
+        refreshSelectedWeaponColor()
+    end)
+end
+
+hookVisualContainer(lp.Character)
+hookVisualContainer(lp:FindFirstChild("Backpack"))
+hookVisualContainer(workspace.CurrentCamera)
+
+lp.CharacterAdded:Connect(function(character)
+    hookVisualContainer(character)
+    refreshSelectedWeaponColor()
+end)
+
+lp.ChildAdded:Connect(function(child)
+    if child.Name == "Backpack" then
+        hookVisualContainer(child)
+        refreshSelectedWeaponColor()
+    end
+end)
+
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    hookVisualContainer(workspace.CurrentCamera)
+    refreshSelectedWeaponColor()
+end)
+
+-- ── State ─────────────────────────────────────────────────────────────────────
+local isMinimized = false
+local isOpen      = true
+local savedPos    = main.Position
+local animBusy    = false
+
+setHeaderCompactState(false)
+
+infoBtn.MouseEnter:Connect(function()
+    TweenService:Create(infoBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+infoBtn.MouseLeave:Connect(function()
+    TweenService:Create(infoBtn, TW_F, { BackgroundColor3 = C.BTN }):Play()
+end)
+
+gameBtn.MouseEnter:Connect(function()
+    TweenService:Create(gameBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+gameBtn.MouseLeave:Connect(function()
+    TweenService:Create(gameBtn, TW_F, { BackgroundColor3 = C.BTN }):Play()
+end)
+
+infoBtn.MouseButton1Click:Connect(function()
+    panelOpen = not panelOpen
+    gameOpen = false
+    gameArrow.Text = "▸"
+    TweenService:Create(gamePanel, TW_F, {
+        Size = UDim2.fromOffset(158, 0),
+    }):Play()
+    infoArrow.Text = panelOpen and "▾" or "▸"
+    TweenService:Create(infoPanel, TW_F, {
+        Size = UDim2.fromOffset(158, panelOpen and panelHeight or 0),
+    }):Play()
+end)
+
+gameBtn.MouseButton1Click:Connect(function()
+    gameOpen = not gameOpen
+    panelOpen = false
+    infoArrow.Text = "▸"
+    TweenService:Create(infoPanel, TW_F, {
+        Size = UDim2.fromOffset(158, 0),
+    }):Play()
+
+    gameArrow.Text = gameOpen and "▾" or "▸"
+    TweenService:Create(gamePanel, TW_F, {
+        Size = UDim2.fromOffset(158, gameOpen and gamePanelHeight or 0),
+    }):Play()
+end)
+
+channelsBtn.MouseEnter:Connect(function()
+    TweenService:Create(channelsBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+channelsBtn.MouseLeave:Connect(function()
+    TweenService:Create(channelsBtn, TW_F, { BackgroundColor3 = C.BAR }):Play()
+end)
+
+channelsBtn.MouseButton1Click:Connect(function()
+    channelsOpen = not channelsOpen
+    channelsArrow.Text = channelsOpen and "▾" or "▸"
+    TweenService:Create(channelsPanel, TW_F, {
+        Size = UDim2.new(1, 0, 0, channelsOpen and channelsHeight or 0),
+    }):Play()
+end)
+
+discordChannelBtn.MouseEnter:Connect(function()
+    TweenService:Create(discordChannelBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+discordChannelBtn.MouseLeave:Connect(function()
+    TweenService:Create(discordChannelBtn, TW_F, { BackgroundColor3 = C.BAR }):Play()
+end)
+
+discordChannelBtn.MouseButton1Click:Connect(function()
+    setWorkspaceView("✉ Discord", "Server, Link und Copy-Option", discordView)
+    sniperActive = false
+    weaponActive = false
+end)
+
+weaponBtn.MouseEnter:Connect(function()
+    TweenService:Create(weaponBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+weaponBtn.MouseLeave:Connect(function()
+    TweenService:Create(weaponBtn, TW_F, { BackgroundColor3 = C.BAR }):Play()
+end)
+
+weaponBtn.MouseButton1Click:Connect(function()
+    setWorkspaceView("✹ Weapon", "Farben für gefundene Waffen und Tools", weaponView)
+    sniperActive = false
+    weaponActive = true
+end)
+
+skyBtn.MouseEnter:Connect(function()
+    TweenService:Create(skyBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+skyBtn.MouseLeave:Connect(function()
+    TweenService:Create(skyBtn, TW_F, { BackgroundColor3 = C.BAR }):Play()
+end)
+
+skyBtn.MouseButton1Click:Connect(function()
+    setWorkspaceView("☼ Sky", "EH Visual Tools ausgewählt", skyView)
+    sniperActive = false
+    weaponActive = false
+end)
+
+sniperBtn.MouseEnter:Connect(function()
+    TweenService:Create(sniperBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+sniperBtn.MouseLeave:Connect(function()
+    TweenService:Create(sniperBtn, TW_F, { BackgroundColor3 = C.BAR }):Play()
+end)
+
+sniperBtn.MouseButton1Click:Connect(function()
+    setWorkspaceView("◉ Sniper", "Sniper Tools ausgewählt", sniperView)
+    sniperActive = true
+    weaponActive = false
+end)
+
+discordCopyBtn.MouseEnter:Connect(function()
+    TweenService:Create(discordCopyBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+discordCopyBtn.MouseLeave:Connect(function()
+    TweenService:Create(discordCopyBtn, TW_F, { BackgroundColor3 = C.BAR }):Play()
+end)
+
+removeAtmBtn.MouseEnter:Connect(function()
+    TweenService:Create(removeAtmBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+removeAtmBtn.MouseLeave:Connect(function()
+    TweenService:Create(removeAtmBtn, TW_F, { BackgroundColor3 = C.BAR }):Play()
+end)
+
+removeSkyBtn.MouseEnter:Connect(function()
+    TweenService:Create(removeSkyBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+removeSkyBtn.MouseLeave:Connect(function()
+    TweenService:Create(removeSkyBtn, TW_F, { BackgroundColor3 = C.BAR }):Play()
+end)
+
+discordCopyBtn.MouseButton1Click:Connect(function()
+    local copied = false
+    pcall(function()
+        if type(setclipboard) == "function" then
+            setclipboard(DISCORD_LINK)
+            copied = true
+        end
+    end)
+    showToast(copied and "  Discord link copied" or "  Clipboard not available")
+end)
+
+removeAtmBtn.MouseButton1Click:Connect(function()
+    for _, obj in ipairs(Lighting:GetChildren()) do
+        if obj:IsA("Atmosphere") then
+            obj:Destroy()
+        end
+    end
+    Lighting.GlobalShadows = false
+    Lighting.FogEnd = 100000
+    Lighting.EnvironmentDiffuseScale = 0
+    Lighting.EnvironmentSpecularScale = 0
+    showToast("  Atmosphere/Shadows removed")
+end)
+
+removeSkyBtn.MouseButton1Click:Connect(function()
+    for _, obj in ipairs(Lighting:GetChildren()) do
+        if obj:IsA("Sky") then
+            obj:Destroy()
+        end
+    end
+    showToast("  Sky removed")
+end)
+
+sniperOptBtn.MouseEnter:Connect(function()
+    TweenService:Create(sniperOptBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+sniperOptBtn.MouseLeave:Connect(function()
+    TweenService:Create(sniperOptBtn, TW_F, { BackgroundColor3 = C.BAR }):Play()
+end)
+
+ogSniperBtn.MouseEnter:Connect(function()
+    TweenService:Create(ogSniperBtn, TW_F, { BackgroundColor3 = C.BTN_H }):Play()
+end)
+
+ogSniperBtn.MouseLeave:Connect(function()
+    TweenService:Create(ogSniperBtn, TW_F, { BackgroundColor3 = C.BAR }):Play()
+end)
+
+sniperOptBtn.MouseButton1Click:Connect(function()
+    local RunService = game:GetService("RunService")
+    local Players = game:GetService("Players")
+    local localPlayer = Players.LocalPlayer
+
+    RunService.Heartbeat:Connect(function()
+        local character = localPlayer.Character
+        if not character then return end
+
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") and tool.Name == "Sniper" and tool:GetAttribute("Scope") ~= nil then
+                tool:SetAttribute("Scope", false)
+                tool:SetAttribute("ShootDelay", 0.5)
+            end
+        end
+    end)
+    showToast("  Sniper Modus: 0,14 to 0,5 aktiviert")
+end)
+
+ogSniperBtn.MouseButton1Click:Connect(function()
+    local RunService = game:GetService("RunService")
+    local Players = game:GetService("Players")
+    local localPlayer = Players.LocalPlayer
+
+    local ogSniperActive = true
+    RunService.Heartbeat:Connect(function()
+        if not ogSniperActive then return end
+        local character = localPlayer.Character
+        if not character then return end
+
+        for _, tool in pairs(character:GetChildren()) do
+            if tool:IsA("Tool") and tool:GetAttribute("Scope") ~= nil then
+                tool:SetAttribute("Scope", false)
+            end
+        end
+    end)
+    showToast("  Sniper Modus: OG aktiviert")
+end)
+
+-- ── Drag from titlebar ────────────────────────────────────────────────────────
+local drag = { on = false, start = Vector3.zero, orig = UDim2.new() }
+
+bar.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+        drag.on    = true
+        drag.start = inp.Position
+        drag.orig  = main.Position
+    end
+end)
+
+UIS.InputEnded:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+        drag.on = false
+    end
+end)
+
+UIS.InputChanged:Connect(function(inp)
+    if drag.on and inp.UserInputType == Enum.UserInputType.MouseMovement then
+        local d  = inp.Position - drag.start
+        local op = drag.orig
+        main.Position = UDim2.new(
+            op.X.Scale, op.X.Offset + d.X,
+            op.Y.Scale, op.Y.Offset + d.Y
+        )
+    end
+end)
+
+-- ── Minimize / Restore ────────────────────────────────────────────────────────
+minBtn.MouseButton1Click:Connect(function()
+    if animBusy or not isOpen then
+        return
+    end
+    animBusy = true
+    isMinimized = not isMinimized
+    if isMinimized then
+        -- Close all panels when minimizing
+        panelOpen = false
+        gameOpen = false
+        channelsOpen = false
+        sniperActive = false
+        weaponActive = false
+        infoArrow.Text = "▸"
+        gameArrow.Text = "▸"
+        channelsArrow.Text = "▸"
+        prof.Visible = false
+        content.Visible = false
+        sep.Visible = false
+        setHeaderCompactState(true)
+        TweenService:Create(infoPanel, TW_F, { Size = UDim2.fromOffset(158, 0) }):Play()
+        TweenService:Create(gamePanel, TW_F, { Size = UDim2.fromOffset(158, 0) }):Play()
+        TweenService:Create(channelsPanel, TW_F, { Size = UDim2.new(1, 0, 0, 0) }):Play()
+        TweenService:Create(main, TW_S, { Size = UDim2.fromOffset(184, BAR_H) }):Play()
+        minBtn.Text = "^"
+    else
+        prof.Visible = true
+        content.Visible = true
+        sep.Visible = true
+        setHeaderCompactState(false)
+        TweenService:Create(main, TW_S, { Size = UDim2.fromOffset(W, H) }):Play()
+        minBtn.Text = "-"
+    end
+    task.delay(0.40, function()
+        animBusy = false
+    end)
+end)
+
+-- ── Open / Close ──────────────────────────────────────────────────────────────
+local function openMenu()
+    if animBusy then
+        return
+    end
+    animBusy = true
+    isOpen      = true
+    isMinimized = false
+    minBtn.Text = "-"
+    prof.Visible = true
+    hideToast()
+
+    local tp = savedPos
+    main.Size               = UDim2.fromOffset(W, H)
+    main.Position           = UDim2.new(tp.X.Scale, tp.X.Offset, tp.Y.Scale, tp.Y.Offset + 22)
+    main.BackgroundTransparency = 1
+    mainStroke.Transparency = 1
+    main.Visible            = true
+
+    TweenService:Create(main, TW_S, {
+        BackgroundTransparency = 0,
+        Position = tp,
+    }):Play()
+    TweenService:Create(mainStroke, TW_S, { Transparency = 0 }):Play()
+    task.delay(0.42, function()
+        animBusy = false
+    end)
+end
+
+local function closeMenu()
+    if animBusy or not isOpen then
+        return
+    end
+    animBusy = true
+    isOpen   = false
+    savedPos = main.Position
+
+    local hp = UDim2.new(savedPos.X.Scale, savedPos.X.Offset, savedPos.Y.Scale, savedPos.Y.Offset + 22)
+
+    TweenService:Create(main, TW_S, {
+        BackgroundTransparency = 1,
+        Position = hp,
+    }):Play()
+    TweenService:Create(mainStroke, TW_S, { Transparency = 1 }):Play()
+
+    task.delay(0.42, function()
+        if not isOpen then
+            main.Visible = false
+            showToast("  [RIGHT SHIFT] to open")
+        end
+        animBusy = false
+    end)
+end
+
+closeBtn.MouseButton1Click:Connect(closeMenu)
+
+UIS.InputBegan:Connect(function(inp, processed)
+    if processed then return end
+    if inp.KeyCode == Enum.KeyCode.RightShift and not isOpen then
+        openMenu()
+    end
+end)
+
+-- ── Initial open animation ────────────────────────────────────────────────────
+do
+    local loaderIn = TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+    local loaderOut = TweenInfo.new(0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+    local loaderFade = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+    loadText.TextTransparency = 1
+    loadLogo.TextTransparency = 1
+    loadLogo.BackgroundTransparency = 1
+    loadLogoImage.ImageTransparency = CUSTOM_LOGO_IMAGE and 1 or 0
+
+    local drop = TweenService:Create(loader, loaderIn, {
+        Position = UDim2.new(0.5, 0, 0.5, 0),
+    })
+    local logoIn = TweenService:Create(loadLogo, loaderFade, {
+        TextTransparency = 0,
+        BackgroundTransparency = 0,
+    })
+    local imageIn = TweenService:Create(loadLogoImage, loaderFade, {
+        ImageTransparency = 0,
+    })
+    local textIn = TweenService:Create(loadText, loaderFade, {
+        TextTransparency = 0,
+    })
+
+    drop:Play()
+    task.delay(0.03, function()
+        logoIn:Play()
+        imageIn:Play()
+    end)
+    task.delay(0.11, function()
+        textIn:Play()
+    end)
+
+    task.delay(0.75, function()
+        local outPos = TweenService:Create(loader, loaderOut, {
+            Position = UDim2.new(0.5, 0, -0.25, 0),
+        })
+        local outLogo = TweenService:Create(loadLogo, loaderFade, {
+            TextTransparency = 1,
+            BackgroundTransparency = 1,
+        })
+        local outText = TweenService:Create(loadText, loaderFade, {
+            TextTransparency = 1,
+        })
+
+        outPos:Play()
+        outLogo:Play()
+        outText:Play()
+
+        task.delay(0.36, function()
+            loaderAlive = false
+            if loader then
+                loader:Destroy()
+            end
+            openMenu()
+        end)
+    end)
+end
+
+print("[CatNap] Menu geladen.")
